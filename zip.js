@@ -1,184 +1,88 @@
-// A lazy ZIP reader for the picked assets archive (plans/web/wasm-web-build.md
-// 2.1). It reads the central directory only, then slices and decompresses the
-// entries a caller asks for: the 1 GB archive is never loaded whole.
+// The pack's ZIP directory, read from the picked File without reading the file whole (plans/release/builds/
+// 01-web-layer.md): the end record, then the central directory (ZIP64 too); an entry's bytes come later as a
+// File.slice of its data (pack-worker.js inflates them). Stored (0) and deflated (8) entries only.
 
-const EOCD = 0x06054b50;
-const ZIP64_EOCD = 0x06064b50;
-const ZIP64_LOCATOR = 0x07064b50;
-const CENTRAL = 0x02014b50;
-const LOCAL = 0x04034b50;
+const EOCD = 0x06054b50, EOCD64 = 0x06064b50, LOCATOR64 = 0x07064b50, CENTRAL = 0x02014b50, LOCAL = 0x04034b50;
 
-function normalize(name) {
-  const out = [];
-  for (const part of name.replace(/\\/g, '/').split('/')) {
-    if (!part || part === '.') continue;
-    if (part === '..') out.pop();
-    else out.push(part);
-  }
-  return out.join('/');
+async function bytesOf(file, start, end) {
+  return new DataView(await file.slice(start, end).arrayBuffer());
 }
 
-function u64(view, offset) {
-  return Number(view.getBigUint64(offset, true));
+function u64(view, at) {
+  return Number(view.getBigUint64(at, true));
 }
 
-export class ZipArchive {
-  constructor(file) {
-    this.file = file;
-    this.entries = new Map();
-    // Shared OBJ/MTL/texture entries are asked for by every cell that uses
-    // them; decompressing them again is pure waste. An LRU of the bytes also
-    // keeps the transfer to the parser worker cheap (see worker-host.js).
-    this.cache = new Map();
-    this.cacheBytes = 0;
-    this.cacheLimit = 192 * 1024 * 1024;
+// { entries: Map(path -> {path, method, offset (local header), compressed, size}), comment }
+export async function readZipDirectory(file) {
+  const tailSize = Math.min(file.size, 65557);  // the end record (22) + the longest comment
+  const tail = await bytesOf(file, file.size - tailSize, file.size);
+  let eocd = -1;
+  for (let i = tail.byteLength - 22; i >= 0; --i) {
+    if (tail.getUint32(i, true) === EOCD) { eocd = i; break; }
   }
-
-  static async open(file) {
-    const zip = new ZipArchive(file);
-    await zip._readDirectory();
-    return zip;
+  if (eocd < 0) throw new Error(`${file.name} is not a ZIP file`);
+  let count = tail.getUint16(eocd + 10, true);
+  let dirSize = tail.getUint32(eocd + 12, true);
+  let dirOffset = tail.getUint32(eocd + 16, true);
+  if (dirOffset === 0xffffffff || count === 0xffff) {
+    const loc = eocd - 20;
+    if (loc < 0 || tail.getUint32(loc, true) !== LOCATOR64) throw new Error('ZIP64 locator missing');
+    const at = u64(tail, loc + 8);
+    const rec = await bytesOf(file, at, at + 56);
+    if (rec.getUint32(0, true) !== EOCD64) throw new Error('ZIP64 end record missing');
+    count = u64(rec, 32);
+    dirSize = u64(rec, 40);
+    dirOffset = u64(rec, 48);
   }
-
-  async _readDirectory() {
-    const size = this.file.size;
-    const tailLength = Math.min(size, 65557 + 20);
-    const tailStart = size - tailLength;
-    const tail = new DataView(await this.file.slice(tailStart).arrayBuffer());
-
-    let eocd = -1;
-    for (let i = tail.byteLength - 22; i >= 0; --i) {
-      if (tail.getUint32(i, true) === EOCD) {
-        eocd = i;
-        break;
+  const dir = await bytesOf(file, dirOffset, dirOffset + dirSize);
+  const decoder = new TextDecoder();
+  const entries = new Map();
+  let at = 0;
+  for (let i = 0; i < count; ++i) {
+    if (dir.getUint32(at, true) !== CENTRAL) throw new Error('ZIP central directory is damaged');
+    const method = dir.getUint16(at + 10, true);
+    let compressed = dir.getUint32(at + 20, true);
+    let size = dir.getUint32(at + 24, true);
+    const nameLength = dir.getUint16(at + 28, true);
+    const extraLength = dir.getUint16(at + 30, true);
+    const commentLength = dir.getUint16(at + 32, true);
+    let offset = dir.getUint32(at + 42, true);
+    const path = decoder.decode(new Uint8Array(dir.buffer, dir.byteOffset + at + 46, nameLength));
+    // ZIP64 sizes and offset, in that order, for the fields that overflowed.
+    let x = at + 46 + nameLength;
+    const extraEnd = x + extraLength;
+    while (x + 4 <= extraEnd) {
+      const id = dir.getUint16(x, true), len = dir.getUint16(x + 2, true);
+      if (id === 0x0001) {
+        let y = x + 4;
+        if (size === 0xffffffff) { size = u64(dir, y); y += 8; }
+        if (compressed === 0xffffffff) { compressed = u64(dir, y); y += 8; }
+        if (offset === 0xffffffff) { offset = u64(dir, y); y += 8; }
       }
+      x += 4 + len;
     }
-    if (eocd < 0) throw new Error('not a ZIP archive (no end-of-central-directory record)');
-
-    let count = tail.getUint16(eocd + 10, true);
-    let directorySize = tail.getUint32(eocd + 12, true);
-    let directoryOffset = tail.getUint32(eocd + 16, true);
-
-    if (count === 0xffff || directorySize === 0xffffffff || directoryOffset === 0xffffffff) {
-      const eocdAbsolute = tailStart + eocd;
-      const locator = new DataView(await this.file.slice(eocdAbsolute - 20, eocdAbsolute).arrayBuffer());
-      if (locator.getUint32(0, true) !== ZIP64_LOCATOR) throw new Error('damaged ZIP64 locator');
-      const zip64Offset = u64(locator, 8);
-      const zip64 = new DataView(await this.file.slice(zip64Offset, zip64Offset + 56).arrayBuffer());
-      if (zip64.getUint32(0, true) !== ZIP64_EOCD) throw new Error('damaged ZIP64 directory record');
-      count = u64(zip64, 32);
-      directorySize = u64(zip64, 40);
-      directoryOffset = u64(zip64, 48);
-    }
-
-    const directory = new DataView(await this.file.slice(directoryOffset, directoryOffset + directorySize).arrayBuffer());
-    const decoder = new TextDecoder('utf-8');
-    let offset = 0;
-    for (let i = 0; i < count; ++i) {
-      if (directory.getUint32(offset, true) !== CENTRAL) throw new Error('damaged ZIP central directory');
-      const flags = directory.getUint16(offset + 8, true);
-      const method = directory.getUint16(offset + 10, true);
-      let compressedSize = directory.getUint32(offset + 20, true);
-      let uncompressedSize = directory.getUint32(offset + 24, true);
-      const nameLength = directory.getUint16(offset + 28, true);
-      const extraLength = directory.getUint16(offset + 30, true);
-      const commentLength = directory.getUint16(offset + 32, true);
-      let localOffset = directory.getUint32(offset + 42, true);
-      const name = normalize(decoder.decode(new Uint8Array(directory.buffer, offset + 46, nameLength)));
-
-      let extra = offset + 46 + nameLength;
-      const extraEnd = extra + extraLength;
-      while (extra + 4 <= extraEnd) {
-        const id = directory.getUint16(extra, true);
-        const length = directory.getUint16(extra + 2, true);
-        if (id === 0x0001) {
-          let p = extra + 4;
-          if (uncompressedSize === 0xffffffff) {
-            uncompressedSize = u64(directory, p);
-            p += 8;
-          }
-          if (compressedSize === 0xffffffff) {
-            compressedSize = u64(directory, p);
-            p += 8;
-          }
-          if (localOffset === 0xffffffff) localOffset = u64(directory, p);
-        }
-        extra += 4 + length;
-      }
-
-      this.entries.set(name, {
-        name, method, flags, compressedSize, uncompressedSize, localOffset,
-      });
-      offset += 46 + nameLength + extraLength + commentLength;
-    }
+    if (!path.endsWith('/')) entries.set(path, { path, method, offset, compressed, size });
+    at = extraEnd + commentLength;
   }
+  return { entries };
+}
 
-  list() {
-    return [...this.entries.keys()];
-  }
+// Where an entry's data starts: after its local header, whose name and extra lengths can differ from the
+// central directory's.
+export async function dataStart(file, entry) {
+  const head = await bytesOf(file, entry.offset, entry.offset + 30);
+  if (head.getUint32(0, true) !== LOCAL) throw new Error(`ZIP entry ${entry.path} is damaged`);
+  return entry.offset + 30 + head.getUint16(26, true) + head.getUint16(28, true);
+}
 
-  has(name) {
-    return this.entries.has(normalize(name));
-  }
-
-  size(name) {
-    const entry = this.entries.get(normalize(name));
-    return entry ? entry.uncompressedSize : 0;
-  }
-
-  compressedSize(name) {
-    const entry = this.entries.get(normalize(name));
-    return entry ? entry.compressedSize : 0;
-  }
-
-  _cacheGet(key) {
-    const bytes = this.cache.get(key);
-    if (!bytes) return null;
-    this.cache.delete(key);  // LRU: refresh to the end
-    this.cache.set(key, bytes);
-    return bytes;
-  }
-
-  _cachePut(key, bytes) {
-    if (bytes.length > this.cacheLimit / 4) return;  // one huge entry would evict everything
-    if (this.cache.has(key)) {
-      this.cacheBytes -= this.cache.get(key).length;
-      this.cache.delete(key);
-    }
-    this.cache.set(key, bytes);
-    this.cacheBytes += bytes.length;
-    while (this.cacheBytes > this.cacheLimit) {
-      const oldest = this.cache.keys().next().value;
-      this.cacheBytes -= this.cache.get(oldest).length;
-      this.cache.delete(oldest);
-    }
-  }
-
-  async bytes(name) {
-    const key = normalize(name);
-    const cached = this._cacheGet(key);
-    if (cached) return cached;
-    const entry = this.entries.get(key);
-    if (!entry) throw new Error(`missing archive entry '${name}'`);
-    const header = new DataView(await this.file.slice(entry.localOffset, entry.localOffset + 30).arrayBuffer());
-    if (header.getUint32(0, true) !== LOCAL) throw new Error(`damaged local header for '${name}'`);
-    const nameLength = header.getUint16(26, true);
-    const extraLength = header.getUint16(28, true);
-    const start = entry.localOffset + 30 + nameLength + extraLength;
-    const slice = this.file.slice(start, start + entry.compressedSize);
-    let bytes;
-    if (entry.method === 0) {
-      bytes = new Uint8Array(await slice.arrayBuffer());
-    } else if (entry.method === 8) {
-      if (typeof DecompressionStream === 'undefined') {
-        throw new Error('this browser cannot decompress deflate entries (no DecompressionStream)');
-      }
-      const stream = slice.stream().pipeThrough(new DecompressionStream('deflate-raw'));
-      bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-    } else {
-      throw new Error(`unsupported ZIP compression method ${entry.method} for '${name}'`);
-    }
-    this._cachePut(key, bytes);
-    return bytes;
-  }
+// An entry's bytes, inflated (DecompressionStream: no inflater shipped).
+export async function readEntry(file, entry) {
+  const start = await dataStart(file, entry);
+  const blob = file.slice(start, start + entry.compressed);
+  if (entry.method === 0) return new Uint8Array(await blob.arrayBuffer());
+  if (entry.method !== 8) throw new Error(`ZIP entry ${entry.path}: compression ${entry.method} not supported`);
+  const stream = blob.stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  const out = new Uint8Array(await new Response(stream).arrayBuffer());
+  if (out.byteLength !== entry.size) throw new Error(`ZIP entry ${entry.path}: ${out.byteLength} bytes, not ${entry.size}`);
+  return out;
 }

@@ -1,0 +1,40 @@
+html, body { margin: 0; height: 100%; background: #0d1014; color: #e8e8e8; overflow: hidden;
+  font: 15px/1.45 system-ui, sans-serif; }
+#canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
+#overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 0.6em; background: radial-gradient(#1c232c, #0d1014); text-align: center;
+  padding: 2em; }
+#overlay.gone { display: none; }
+h1 { margin: 0; font-weight: 600; letter-spacing: 0.04em; }
+#intro { max-width: 34em; color: #b8c0c8; }
+.pick { background: #2f6fde; color: white; padding: 0.6em 1.4em; border-radius: 6px; cursor: pointer; }
+.pick input { display: none; }
+#progress { width: min(28em, 80vw); height: 6px; background: #2a3038; border-radius: 3px; overflow: hidden; }
+#bar { height: 100%; width: 0; background: #59a2ff; transition: width 0.1s; }
+#status { color: #b8c0c8; min-height: 1.4em; }
+#errors { max-width: 50em; max-height: 30vh; overflow: auto; text-align: left; color: #ff9a8a;
+  background: #2a1614; padding: 0.8em; border-radius: 6px; white-space: pre-wrap; }
+.keys { color: #7f8a96; font-size: 13px; }
+#stats { white-space: pre; text-align: right; position: fixed; right: 8px; bottom: 6px; font: 12px ui-monospace, monospace; color: #cfd6dc;
+  background: #0008; padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+#streaming { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); font: 13px system-ui, sans-serif;
+  color: #e8eef4; background: #000a; padding: 3px 10px; border-radius: 10px; pointer-events: none; }
+/* The settings (web/settings.js, plans/release/builds/08-web-toggles.md) */
+#settings { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.5em 1.2em;
+  max-width: 40em; margin: 0.4em 0; color: #cfd6dc; }
+#settings label { display: flex; gap: 0.5em; align-items: center; }
+#settings select { font: inherit; color: #e8e8e8; background: #1f262e; border: 1px solid #3a434e; border-radius: 5px;
+  padding: 0.25em 0.4em; }
+#settings-note { flex-basis: 100%; margin: 0; min-height: 1.3em; color: #9aa6b2; font-size: 13px; }
+#settings-note:empty { min-height: 0; }
+#restart, #settings-button, #tuning-button { font: inherit; color: white; background: #2f6fde; border: 0;
+  border-radius: 6px; padding: 0.35em 1em; cursor: pointer; }
+#restart[hidden], #settings-button[hidden], #settings-float[hidden], #tuning-button[hidden] { display: none; }
+#settings-button { position: fixed; top: 8px; right: 8px; font-size: 13px; background: #000a; color: #e8eef4;
+  padding: 3px 10px; }
+/* The Tuning overlay's button, left of Settings (plans/release/builds/10-web-clouds-panel.md) */
+#tuning-button { position: fixed; top: 8px; right: 86px; font-size: 13px; background: #000a; color: #e8eef4;
+  padding: 3px 10px; }
+#settings-float { position: fixed; top: 40px; right: 8px; max-width: min(34em, 90vw); background: #12171dee;
+  border: 1px solid #2c343e; border-radius: 8px; padding: 0.6em 0.9em; }
+#settings-float #settings { flex-direction: column; align-items: flex-end; margin: 0; }

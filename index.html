@@ -1,1 +1,40 @@
-<!doctypehtml><html lang=en><head><meta charset=utf-8><meta content="width=device-width,initial-scale=1,user-scalable=no"name=viewport><title>driftio</title><link href=shell.css rel=stylesheet></head><body><canvas id=canvas oncontextmenu=event.preventDefault() tabindex=0></canvas><div id=streaming class=hidden>streaming…</div><div id=game-ui class=hidden><label>Time of day <select id=time-of-day><option value=morning>Morning</option><option value=midday selected>Midday</option><option value=golden_hour>Golden hour</option><option value=sunset>Sunset</option><option value=dusk>Dusk</option></select></label> <label>Car <select id=car><option value=hero_roadster selected>Mazda MX-5 (roadster)</option><option value=hero_rx7>Mazda RX-7 (FD)</option></select></label> <label>Volume <input id=volume type=range aria-label=Volume max=100 min=0 step=1 value=0> <span id=volume-value>0%</span></label> <span id=ui-status></span></div><div id=overlay><div class=panel><h1>driftio</h1><p id=status>Choose <code>driftio-assets.zip</code> to start.</p><input id=archive type=file accept=.zip,application/zip><div id=bar><div id=fill></div></div><p class=error id=error></p><p class=hint>The archive is read locally in your browser; nothing is uploaded. Needs WebGL2 and WebAssembly (current Chrome, Firefox or Safari desktop).</p></div></div><script>window.Module={canvas:document.getElementById("canvas"),print:function(){console.log.apply(console,arguments)},printErr:function(){console.error.apply(console,arguments)},locateFile:function(n){return n},noExitRuntime:!0}</script><script src=shell.js type=module></script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>driftio</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="page.css">
+</head>
+<body>
+  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+  <div id="overlay">
+    <h1>driftio</h1>
+    <p id="intro">Pick the game's pack: the <code>.zip</code> that came with this page. It stays on your computer;
+      nothing is uploaded.</p>
+    <!-- The settings (web/settings.js): here before the game, behind the corner's button while playing. -->
+    <form id="settings" autocomplete="off">
+      <label>Graphics <select id="set-graphics" name="graphics"></select></label>
+      <label>Time of day <select id="set-sky" name="sky"></select></label>
+      <label>Car <select id="set-car" name="car"></select></label>
+      <p id="settings-note"></p>
+      <button id="restart" type="button" hidden>Restart now</button>
+    </form>
+    <label class="pick">Pick the pack&hellip;<input id="pack" type="file" accept=".zip"></label>
+    <div id="progress" hidden><div id="bar"></div></div>
+    <p id="status"></p>
+    <pre id="errors" hidden></pre>
+    <p class="keys">W/S or arrows: throttle and brake &middot; A/D: steer &middot; Space: handbrake &middot;
+      C: camera &middot; R: back to the start &middot; L: lights</p>
+    <p id="version" class="keys"></p>
+  </div>
+  <button id="settings-button" type="button" hidden>Settings</button>
+  <!-- The game's Tuning overlay (Tab too): the clouds' panel, drawn by the game (src/web/WebTuningOverlay). -->
+  <button id="tuning-button" type="button" title="The clouds' panel (Tab)" hidden>Tuning</button>
+  <div id="settings-float" hidden></div>
+  <div id="stats" hidden></div>
+  <div id="streaming" hidden></div>
+  <script type="module" src="driftio-page.js"></script>
+</body>
+</html>
