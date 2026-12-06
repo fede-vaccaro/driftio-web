@@ -7,13 +7,16 @@
 // car moves (src/web/WebStream: Module.driftioFetch), and this page reads each entry from the ZIP in a worker and
 // hands its bytes or decoded pixels back.
 //
-// The settings panel (web/settings.js, plans/release/builds/08-web-toggles.md): the graphics preset, the time of day
-// and the car, saved in localStorage; the preset and the sky apply while the game runs, the car (and the preset's
-// shader switches) on a restart of the game in the page, which keeps the pack's start files.
+// The settings panel (web/settings.js, plans/release/builds/08-web-toggles.md, 13-web-display.md): the graphics
+// preset, the render resolution, the time of day and the car, saved in localStorage; the preset and the sky apply
+// while the game runs, the car, the resolution (and the preset's shader switches) on a restart of the game in the
+// page, which keeps the pack's start files. The corner's buttons open the desktop's Graphics window (F2), the
+// Panels overlay (and its dev tabs), and full screen (the browser's API, on a tap).
 //
-// The Tuning overlay (plans/release/builds/10-web-clouds-panel.md): the game's own panels (ImGui), opened by the
-// Tuning button and Tab; its edits kept in localStorage through web/tuning-store.js, handed to the game before it
-// starts and written back by it.
+// The Panels overlay (plans/release/builds/10-web-clouds-panel.md, 14-web-dev-panels.md): the game's own panels
+// (ImGui), opened by the Panels button and Tab; a tab each for the dev build's Lighting & fog, Effects and the
+// floating windows (Physics, Props, Audio, Traffic, AI), and the clouds and handling whose edits are kept in
+// localStorage through web/tuning-store.js, handed to the game before it starts and written back by it.
 //
 // window.__driftio is the page's state for the tests (tools/web/smoke_test.mjs, tools/web/island_test.mjs,
 // tools/web/settings_test.mjs) and a curious console; on a streamed pack also stream(), teleport(x, z[, yawDeg]), held(),
@@ -21,8 +24,8 @@
 import createDriftio from './driftio.js';
 import { readZipDirectory, readEntry } from './zip.js';
 import { packVersionError } from './release-check.js';
-import { GRAPHICS, TIMES, CARS, DEFAULTS, STORAGE_KEY, loadSettings, savedText, packCars, settingsArgs,
-         restartWords } from './settings.js';
+import { GRAPHICS, RESOLUTIONS, TIMES, CARS, DEFAULTS, STORAGE_KEY, loadSettings, savedText, packCars,
+         settingsArgs, restartWords } from './settings.js';
 import { tuningStore } from './tuning-store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -36,7 +39,7 @@ const storage = {  // localStorage, or nothing where the browser refuses it (a s
     try { localStorage.setItem(STORAGE_KEY, text); } catch { /* not kept: this visit only */ }
   },
 };
-// The Tuning overlay's edits (web/tuning-store.js; plans/release/builds/10-web-clouds-panel.md).
+// The Panels overlay's stored edits (web/tuning-store.js; plans/release/builds/10-web-clouds-panel.md).
 const tuning = tuningStore(params, (() => { try { return localStorage; } catch { return null; } })());
 const settings = loadSettings(params, storage.get());
 const state = {
@@ -77,6 +80,11 @@ function status(text) {
 function fail(message) {
   state.phase = 'failed';
   state.errors.push(message);
+  // The driver's own text (`Shader compile error [...]` / `Shader link error [...]`, with the line and, for a link
+  // failure, the reason — e.g. ANGLE's "texture image units ... exceed 16") goes to stderr, which the page keeps in
+  // state.log (printErr). Show it beside the thrown wrapper so a phone's report is self-serve.
+  const driver = state.log.filter((line) => /shader (compile|link) error/i.test(line));
+  if (driver.length) state.errors.push(...driver);
   $('overlay').classList.remove('gone');
   $('errors').hidden = false;
   $('errors').textContent = state.errors.join('\n');
@@ -382,7 +390,7 @@ async function start(file) {
   module.callMain(state.args);
 }
 
-// --- The Tuning overlay (src/web/WebTuningOverlay: the game's own ImGui panels, a tab each)
+// --- The Panels overlay (src/web/WebTuningOverlay: the game's own ImGui panels, a tab each)
 
 function toggleTuning(fromKey) {
   const module = state.module;
@@ -419,6 +427,73 @@ $('tuning-button').addEventListener('click', () => {
   toggleTuning(false);
   $('canvas').focus();  // the keys drive again at once
 });
+
+// The Dev button: the overlay on its Dev windows tab (the dev build's floating windows), the tabs one to the right.
+state.dev = {
+  open: () => (state.module ? state.module.ccall('driftio_web_dev_open', 'number', [], []) : 0),
+  panel: (name, on) => (state.module
+    ? state.module.ccall('driftio_web_dev_panel', 'number', ['string', 'number'], [name, on ? 1 : 0]) : 0),
+  status: () => {
+    const text = state.module ? state.module.ccall('driftio_web_dev_status', 'string', [], []) : '';
+    return text ? JSON.parse(text) : null;
+  },
+};
+$('dev-button').addEventListener('click', () => {
+  state.dev.open();
+  $('canvas').focus();
+});
+// --- The desktop's Graphics window (F2) from the page (plans/release/builds/13-web-display.md)
+
+// The game's own per-effect window (src/tools/GraphicsPanel.cpp), drawn by it: the preset, a row per effect, the
+// keys that wait for a restart, the pass times. The page's Graphics level (a preset, kept in localStorage) is the
+// other, simpler control; on the web nothing is written to a file, so a custom choice lasts the visit.
+function toggleGraphics() {
+  const module = state.module;
+  if (!module || state.phase !== 'running') return 0;
+  return module.ccall('driftio_web_graphics_toggle', 'number', [], []);
+}
+state.graphics = { toggle: toggleGraphics };
+$('graphics-button').addEventListener('click', () => {
+  toggleGraphics();
+  $('canvas').focus();  // the keys drive again at once
+});
+
+// --- Full screen (the browser's Fullscreen API, which needs a tap)
+
+// The canvas already fills the viewport; this takes the browser's own toolbars away. Landscape is asked for where
+// the browser allows it (a phone held upright otherwise). Esc leaves it, as the browser's own control does.
+const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+function fullscreenAvailable() {
+  const el = document.documentElement;
+  return !!(el.requestFullscreen || el.webkitRequestFullscreen);
+}
+function updateFullscreenButton() {
+  const on = !!fullscreenElement();
+  $('fullscreen-button').textContent = on ? 'Exit full screen' : 'Full screen';
+  $('fullscreen-button').setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+async function toggleFullscreen() {
+  const el = document.documentElement;
+  try {
+    if (fullscreenElement()) {
+      await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else {
+      await (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+      // Best effort: the lock needs full screen and a mobile browser that allows it.
+      try { screen.orientation.lock('landscape').catch(() => {}); } catch { /* not offered here */ }
+    }
+  } catch {
+    state.settingsNote = 'The browser refused full screen here.';
+    showPanel();
+  }
+  updateFullscreenButton();
+}
+$('fullscreen-button').addEventListener('click', toggleFullscreen);
+for (const name of ['fullscreenchange', 'webkitfullscreenchange'])
+  document.addEventListener(name, updateFullscreenButton);
+if (!fullscreenAvailable()) $('fullscreen-button').hidden = true;
+updateFullscreenButton();
+
 // Tab opens and closes it; the browser's own Tab (the focus moving off the game) is stopped. Not while a field of the
 // page's settings has the focus (there Tab moves between them as usual).
 window.addEventListener('keydown', (e) => {
@@ -428,11 +503,23 @@ window.addEventListener('keydown', (e) => {
   if (!e.repeat) toggleTuning(true);
 }, true);
 
-// The game's command line: the pack's scene in Play at the canvas's size, the settings, the desktop's flags the
+// The drawing buffer's size (--resolution): the canvas's own for "native", else the picked 1920x1080 and the like.
+// The canvas's CSS fills the screen either way, so a fixed size is scaled to it.
+function renderSize() {
+  const canvas = $('canvas');
+  const picked = state.settings.resolution;
+  if (picked && picked !== 'native') {
+    const [w, h] = picked.split('x').map(Number);
+    if (w >= 64 && h >= 64) return { w, h };
+  }
+  return { w: Math.max(64, canvas.clientWidth), h: Math.max(64, canvas.clientHeight) };
+}
+
+// The game's command line: the pack's scene in Play at the picked render size, the settings, the desktop's flags the
 // page passes on (?aa=, ?ssao=, ?time-of-day=).
 function gameArgs() {
-  const canvas = $('canvas');
-  const args = ['--scene', state.scene, '--play', '--resolution', `${canvas.clientWidth}x${canvas.clientHeight}`,
+  const size = renderSize();
+  const args = ['--scene', state.scene, '--play', '--resolution', `${size.w}x${size.h}`,
                 ...settingsArgs(state.settings)];
   for (const flag of ['aa', 'ssao', 'time-of-day']) {
     if (params.has(flag)) args.push(`--${flag}`, params.get(flag));
@@ -467,6 +554,7 @@ function fillSelect(select, choices, value) {
 // The selects as the settings are, the cars the pack lacks disabled, the note and the restart button.
 function showPanel() {
   fillSelect($('set-graphics'), GRAPHICS, state.settings.graphics);
+  fillSelect($('set-resolution'), RESOLUTIONS, state.settings.resolution);
   fillSelect($('set-sky'), TIMES, state.settings.sky);
   fillSelect($('set-car'), CARS, state.settings.car);
   for (const option of $('set-car').options) {
@@ -478,8 +566,11 @@ function showPanel() {
   for (const select of $('settings').querySelectorAll('select')) select.disabled = busy;
   const restart = restartNeeded();
   $('restart').hidden = state.phase !== 'running' || !restart;
+  const resChanged = state.running && state.settings.resolution !== state.running.resolution;
+  const resLabel = (RESOLUTIONS.find((c) => c.id === state.settings.resolution) || { label: state.settings.resolution });
   $('restart').textContent = state.running && state.settings.car !== state.running.car
-    ? `Restart with the ${carLabel(state.settings.car)}` : 'Restart now';
+    ? `Restart with the ${carLabel(state.settings.car)}`
+    : resChanged ? `Restart at ${resLabel.label}` : 'Restart now';
   $('settings-note').textContent = state.settingsNote || (restart ? `${restart} on a restart (a few seconds; the ` +
     'pack stays loaded).' : '');
 }
@@ -488,6 +579,10 @@ function showPanel() {
 function restartNeeded() {
   if (state.phase !== 'running' || !state.running) return '';
   const parts = [];
+  if (state.settings.resolution !== state.running.resolution) {
+    const r = RESOLUTIONS.find((c) => c.id === state.settings.resolution);
+    parts.push(`the ${r ? r.label : state.settings.resolution} resolution`);
+  }
   if (state.settings.car !== state.running.car) parts.push(`the ${carLabel(state.settings.car)}`);
   if (state.waitingSwitches && state.waitingSwitches.length) parts.push(restartWords(state.waitingSwitches));
   return parts.length ? parts.join(' and ').replace(/^./, (c) => c.toUpperCase()) : '';
@@ -532,6 +627,8 @@ function restart() {
   $('settings-float').hidden = true;
   $('settings-button').hidden = true;
   $('tuning-button').hidden = true;
+  $('dev-button').hidden = true;
+  $('graphics-button').hidden = true;
   $('stats').hidden = true;
   $('overlay').classList.remove('gone');
   $('bar').style.width = '20%';
@@ -593,6 +690,8 @@ function showGame() {
   if ($('settings').parentElement !== $('settings-float')) $('settings-float').append($('settings'));
   $('settings-button').hidden = false;
   $('tuning-button').hidden = false;
+  $('dev-button').hidden = false;
+  $('graphics-button').hidden = false;
   showPanel();
   $('canvas').focus();
 }

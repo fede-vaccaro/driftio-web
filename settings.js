@@ -1,7 +1,8 @@
-// The settings panel's choices (plans/release/builds/08-web-toggles.md, docs/WEB.md): the graphics preset
-// (data/graphics.json's levels), the time of day (data/sky_presets/) and the car (data/vehicles/<name>.handling.json),
-// kept in the browser's localStorage; a page parameter (?graphics=, ?sky=, ?car=) wins over the saved choice for
-// that visit and isn't saved. No DOM here, so node can run it (tools/web/settings_check_test.mjs).
+// The settings panel's choices (plans/release/builds/08-web-toggles.md, 13-web-display.md, docs/WEB.md): the
+// graphics preset (data/graphics.json's levels), the render resolution, the time of day (data/sky_presets/) and the
+// car (data/vehicles/<name>.handling.json), kept in the browser's localStorage; a page parameter (?graphics=,
+// ?resolution=, ?sky=, ?car=) wins over the saved choice for that visit and isn't saved. No DOM here, so node can run
+// it (tools/web/settings_check_test.mjs).
 
 // The levels, as the desktop's Graphics window (F2) has them; what each changes in a line. Max is master's
 // default (2026-12-03, "leave max as the default").
@@ -10,6 +11,21 @@ export const GRAPHICS = [
   { id: 'high', label: 'High', note: 'the same picture, lighter shaders and far shadows (shaders: on restart)' },
   { id: 'medium', label: 'Medium', note: 'softer shadows and clouds, the 3D picture at 85 %' },
   { id: 'low', label: 'Low', note: 'blocky shadows to 200 m, fewer lamps, the 3D picture at 70 %' },
+];
+
+// The render resolution (plans/release/builds/13-web-display.md): the drawing buffer the game renders into, scaled
+// to the screen by the canvas's CSS. "native" is the canvas's own size (the screen's CSS pixels); a fixed size is
+// sharper or cheaper on a device whose GPU has room to spare, and keeps its shape stretched to the screen.
+export const RESOLUTIONS = [
+  { id: 'native', label: 'Native (the screen)', note: 'the window\'s own pixels' },
+  { id: '1920x1080', label: '1920 × 1080', note: '1080p, about 2× the picture of a phone' },
+  { id: '1600x900', label: '1600 × 900' },
+  { id: '1366x768', label: '1366 × 768' },
+  { id: '1280x720', label: '1280 × 720' },
+  { id: '1024x576', label: '1024 × 576' },
+  { id: '960x540', label: '960 × 540' },
+  { id: '854x480', label: '854 × 480' },
+  { id: '640x360', label: '640 × 360', note: 'cheapest' },
 ];
 
 // The sky presets that are a time of day ('' is lighting.json's own sky, the game's default).
@@ -34,9 +50,9 @@ export const CARS = [
   { id: 'hero_mustang', label: 'Mustang' },
 ];
 
-export const DEFAULTS = { graphics: 'max', sky: '', car: 'hero_mx5nd' };
+export const DEFAULTS = { graphics: 'max', resolution: 'native', sky: '', car: 'hero_mx5nd' };
 export const STORAGE_KEY = 'driftio.settings';
-const CHOICES = { graphics: GRAPHICS, sky: TIMES, car: CARS };
+const CHOICES = { graphics: GRAPHICS, resolution: RESOLUTIONS, sky: TIMES, car: CARS };
 
 function valid(name, value) {
   return typeof value === 'string' && CHOICES[name].some((c) => c.id === value);

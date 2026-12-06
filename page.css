@@ -1,6 +1,9 @@
 html, body { margin: 0; height: 100%; background: #0d1014; color: #e8e8e8; overflow: hidden;
   font: 15px/1.45 system-ui, sans-serif; }
-#canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
+/* The drawing buffer may be smaller than the screen (the render resolution menu): its CSS always fills the viewport,
+   and the browser scales the picture to it. 100dvh follows the phone's toolbars (the vh fallback stays for older
+   browsers). */
+#canvas { position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh; display: block; outline: none; }
 #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 0.6em; background: radial-gradient(#1c232c, #0d1014); text-align: center;
   padding: 2em; }
@@ -27,14 +30,15 @@ h1 { margin: 0; font-weight: 600; letter-spacing: 0.04em; }
   padding: 0.25em 0.4em; }
 #settings-note { flex-basis: 100%; margin: 0; min-height: 1.3em; color: #9aa6b2; font-size: 13px; }
 #settings-note:empty { min-height: 0; }
-#restart, #settings-button, #tuning-button { font: inherit; color: white; background: #2f6fde; border: 0;
+#restart, #game-buttons button { font: inherit; color: white; background: #2f6fde; border: 0;
   border-radius: 6px; padding: 0.35em 1em; cursor: pointer; }
-#restart[hidden], #settings-button[hidden], #settings-float[hidden], #tuning-button[hidden] { display: none; }
-#settings-button { position: fixed; top: 8px; right: 8px; font-size: 13px; background: #000a; color: #e8eef4;
-  padding: 3px 10px; }
-/* The Tuning overlay's button, left of Settings (plans/release/builds/10-web-clouds-panel.md) */
-#tuning-button { position: fixed; top: 8px; right: 86px; font-size: 13px; background: #000a; color: #e8eef4;
-  padding: 3px 10px; }
+#restart[hidden], #game-buttons button[hidden], #settings-float[hidden] { display: none; }
+/* The playing screen's buttons in one row in the corner: Graphics and Tuning (the game's own windows, drawn by it,
+   plans/release/builds/13-web-display.md and 10-web-clouds-panel.md), Settings, and Full screen. */
+#game-buttons { position: fixed; top: calc(8px + env(safe-area-inset-top));
+  right: calc(8px + env(safe-area-inset-right)); display: flex; flex-wrap: wrap; justify-content: flex-end;
+  gap: 6px; max-width: calc(100vw - 16px); }
+#game-buttons button { font-size: 13px; background: #000a; color: #e8eef4; padding: 3px 10px; }
 #settings-float { position: fixed; top: 40px; right: 8px; max-width: min(34em, 90vw); background: #12171dee;
   border: 1px solid #2c343e; border-radius: 8px; padding: 0.6em 0.9em; }
 #settings-float #settings { flex-direction: column; align-items: flex-end; margin: 0; }

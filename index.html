@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>driftio</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="page.css">
@@ -16,6 +16,7 @@
     <!-- The settings (web/settings.js): here before the game, behind the corner's button while playing. -->
     <form id="settings" autocomplete="off">
       <label>Graphics <select id="set-graphics" name="graphics"></select></label>
+      <label>Render resolution <select id="set-resolution" name="resolution"></select></label>
       <label>Time of day <select id="set-sky" name="sky"></select></label>
       <label>Car <select id="set-car" name="car"></select></label>
       <p id="settings-note"></p>
@@ -29,9 +30,16 @@
       C: camera &middot; R: back to the start &middot; L: lights</p>
     <p id="version" class="keys"></p>
   </div>
-  <button id="settings-button" type="button" hidden>Settings</button>
-  <!-- The game's Tuning overlay (Tab too): the clouds' panel, drawn by the game (src/web/WebTuningOverlay). -->
-  <button id="tuning-button" type="button" title="The clouds' panel (Tab)" hidden>Tuning</button>
+  <!-- The playing screen's buttons: the desktop's Graphics window (F2) and the Tuning overlay (Tab), both drawn by
+       the game; the page's settings; and full screen (the browser's own API, on a tap). -->
+  <div id="game-buttons">
+    <button id="graphics-button" type="button" title="The desktop's Graphics window (F2)" hidden>Graphics</button>
+    <button id="dev-button" type="button" title="The dev build's panels and floating windows" hidden>Dev</button>
+    <button id="tuning-button" type="button" title="Panels: lighting, effects, dev windows, clouds, handling (Tab)"
+            hidden>Panels</button>
+    <button id="settings-button" type="button" hidden>Settings</button>
+    <button id="fullscreen-button" type="button" title="Full screen">Full screen</button>
+  </div>
   <div id="settings-float" hidden></div>
   <div id="stats" hidden></div>
   <div id="streaming" hidden></div>
