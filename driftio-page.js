@@ -97,11 +97,10 @@ window.addEventListener('unhandledrejection',
                         (e) => fail(explain(`page error: ${e.reason && (e.reason.message || e.reason)}`)));
 
 // What the browser must have; each missing piece named.
-// The lit shader's samplers (shaders/lit_v9.frag: 17 of its own, the sun's two shadow maps, the far shadow, the far
-// glow, the local lights' table), all active in one program: a browser with fewer texture units can't link it
-// (WebGL 2 guarantees 16; Chrome over D3D11 on Windows gives 16). Checked here, so the player reads why instead of
-// a shader error (plans/release/builds/02-web-island.md, "Decided").
-const LIT_SAMPLERS = 22;
+// Every program now fits the 16 texture units WebGL 2 guarantees (plans/release/builds/12-texture-units: the lit
+// family on 0-13, the sea on 0-15, the car on 0-12). A browser below 16 can't run the lit shader, so it is named
+// here instead of a link error.
+const LIT_SAMPLERS = 16;
 
 function missingFeatures() {
   const missing = [];
